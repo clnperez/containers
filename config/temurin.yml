@@ -40,20 +40,20 @@ configurations:
   alpine-linux:
   # EOL 01 Nov 2027
   - directory: alpine/3.23
-    architectures: [aarch64, x64]
+    architectures: [aarch64, ppc64le, x64]
     image: alpine:3.23
     os: alpine-linux
 
   # EOL 01 May 2027
   - directory: alpine/3.22
-    architectures: [aarch64, x64]
+    architectures: [aarch64, ppc64le, x64]
     image: alpine:3.22
     deprecated: 26
     os: alpine-linux
 
   # EOL 01 Nov 2026
   - directory: alpine/3.21
-    architectures: [aarch64, x64]
+    architectures: [aarch64, ppc64le, x64]
     image: alpine:3.21
     deprecated: 26
     os: alpine-linux

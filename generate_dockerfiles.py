@@ -102,7 +102,8 @@ for os_family, configurations in config["configurations"].items():
                 os.makedirs(output_directory, exist_ok=True)
 
                 # Fetch latest release for version from Adoptium API
-                url = f"https://api.adoptium.net/v3/assets/feature_releases/{version}/ga?page=0&image_type={image_type}&os={os_family}&page_size=1&vendor=eclipse"
+                # Use page_size=100 to get all binaries for the release
+                url = f"https://api.adoptium.net/v3/assets/feature_releases/{version}/ga?page=0&image_type={image_type}&os={os_family}&page_size=100&vendor=eclipse"
                 response = requests.get(url, headers=headers)
 
                 # Handle 404 errors gracefully - skip this version if not available
@@ -113,7 +114,33 @@ for os_family, configurations in config["configurations"].items():
                 response.raise_for_status()
                 data = response.json()
 
-                release = response.json()[0]
+                if not data:
+                    print(f"No releases found for {image_type} version {version} on {os_family}, skipping...")
+                    continue
+
+                release = data[0]
+                
+                # For Alpine Linux, also fetch generic Linux binaries for architectures
+                # that don't have Alpine-specific builds (like ppc64le)
+                if os_family == "alpine-linux":
+                    release_name = release["release_name"]
+                    # Query for each architecture that might only have generic Linux binaries
+                    for arch in architectures:
+                        # Check if this architecture already has an Alpine binary
+                        has_alpine_binary = any(
+                            b["architecture"] == arch and b["os"] == "alpine-linux"
+                            for b in release["binaries"]
+                        )
+                        
+                        if not has_alpine_binary:
+                            # Try to fetch generic Linux binary for this architecture
+                            linux_url = f"https://api.adoptium.net/v3/assets/feature_releases/{version}/ga?architecture={arch}&image_type={image_type}&os=linux&page_size=1&vendor=eclipse&release_name={release_name.replace('+', '%2B')}"
+                            linux_response = requests.get(linux_url, headers=headers)
+                            if linux_response.status_code == 200:
+                                linux_data = linux_response.json()
+                                if linux_data and linux_data[0]["release_name"] == release_name:
+                                    # Add the Linux binary for this architecture
+                                    release["binaries"].extend(linux_data[0]["binaries"])
 
                 # Extract the version number from the release name
                 openjdk_version = release["release_name"]
@@ -131,9 +158,16 @@ for os_family, configurations in config["configurations"].items():
                 arch_data = {}
 
                 for binary in release["binaries"]:
+                    # For Alpine Linux, some architectures (like ppc64le) may only be available
+                    # as generic "linux" binaries, which work fine on Alpine (musl libc compatible)
+                    binary_os_matches = binary["os"] == os_family
+                    if os_family == "alpine-linux" and binary["os"] == "linux":
+                        # Allow generic linux binaries for Alpine when Alpine-specific ones aren't available
+                        binary_os_matches = True
+                    
                     if (
                         binary["architecture"] in architectures
-                        and binary["os"] == os_family
+                        and binary_os_matches
                     ):
                         if os_family == "windows":
                             # Windows only has x64 binaries
